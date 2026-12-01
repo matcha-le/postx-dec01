@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Panic — a tiny game built from one prompt</title>
+<style>
+  body { margin: 0; background: #0d0a12; color: #f5f0f7; font-family: system-ui, sans-serif;
+         display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+  h1 { color: #ff2d78; margin: 18px 0 4px; letter-spacing: 2px; }
+  p.sub { color: #9a8fa8; margin: 0 0 12px; }
+  #wrap { position: relative; }
+  canvas { background: #17101f; border: 3px solid #ff2d78; border-radius: 12px;
+           display: block; touch-action: none; }
+  #hud { display: flex; gap: 24px; font-size: 20px; margin: 10px 0; font-weight: bold; }
+  #hud b { color: #35e0ff; }
+  button { background: #ff2d78; color: #fff; border: 0; border-radius: 999px;
+           padding: 12px 28px; font-size: 18px; font-weight: bold; cursor: pointer; }
+  button:hover { background: #ff4d8d; }
+  #msg { margin-top: 12px; font-size: 18px; min-height: 26px; color: #ffd23e; }
+</style>
+</head>
+<body>
+<h1>PROMPT PANIC</h1>
+<p class="sub">One prompt built this game. Catch the words, dodge the bugs.</p>
+<div id="hud"><span>SCORE <b id="score">0</b></span><span>LIVES <b id="lives">3</b></span><span>TIME <b id="time">45</b>s</span></div>
+<div id="wrap"><canvas id="game" width="480" height="560"></canvas></div>
+<div id="msg">Move with &larr; &rarr; keys, mouse, or touch. Press START!</div>
+<p><button id="start">START</button></p>
+<script>
+"use strict";
+const cv = document.getElementById("game");
+const ctx = cv.getContext("2d");
+const W = cv.width, H = cv.height;
+
+const WORDS = ["prompt", "code", "ship", "win", "build", "agent", "play", "make"];
+const player = { x: W / 2 - 40, y: H - 44, w: 80, h: 20, speed: 9 };
+let drops = [], score = 0, lives = 3, timeLeft = 45, running = false, over = false;
+let keys = {}, raf = null, lastTick = 0, spawnIn = 0;
+
+const scoreEl = document.getElementById("score");
+const livesEl = document.getElementById("lives");
+const timeEl = document.getElementById("time");
+const msgEl = document.getElementById("msg");
+const startBtn = document.getElementById("start");
+
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+function spawnDrop() {
+  const bug = Math.random() < 0.28;
+  drops.push({
+    x: rnd(20, W - 70), y: -30, vy: rnd(2.2, 4.2),
+    word: bug ? "BUG!" : pick(WORDS), bug: bug,
+    wob: rnd(0, Math.PI * 2)
+  });
+}
+
+function reset() {
+  drops = []; score = 0; lives = 3; timeLeft = 45;
+  running = true; over = false; spawnIn = 0; lastTick = performance.now();
+  player.x = W / 2 - 40;
+  scoreEl.textContent = "0"; livesEl.textContent = "3"; timeEl.textContent = "45";
+  msgEl.textContent = "Catch the words! Dodge the red BUGs!";
+  startBtn.textContent = "RESTART";
+}
+
+function endGame(win) {
+  running = false; over = true;
+  msgEl.textContent = win
+    ? "YOU WIN! " + score + " points — one prompt, one game."
+    : "GAME OVER — " + score + " points. One more prompt?";
+  startBtn.textContent = "PLAY AGAIN";
+}
+
+function update(now) {
+  if (!running) return;
+  const dt = Math.min(50, now - lastTick);
+  lastTick = now;
+
+  if (keys.ArrowLeft || keys.a) player.x -= player.speed;
+  if (keys.ArrowRight || keys.d) player.x += player.speed;
+  player.x = Math.max(4, Math.min(W - player.w - 4, player.x));
+
+  spawnIn -= dt;
+  if (spawnIn <= 0) { spawnDrop(); spawnIn = rnd(380, 800); }
+
+  timeLeft -= dt / 1000;
+  timeEl.textContent = Math.max(0, Math.ceil(timeLeft));
+  if (timeLeft <= 0) { endGame(score >= 100); draw(); return; }
+
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    d.y += d.vy;
+    d.wob += 0.08;
+    d.x += Math.sin(d.wob) * 0.6;
+    const caught = d.y + 24 >= player.y && d.y <= player.y + player.h
+      && d.x + 50 >= player.x && d.x <= player.x + player.w;
+    if (caught) {
+      if (d.bug) {
+        lives -= 1; livesEl.textContent = String(lives);
+        msgEl.textContent = "Ouch! A BUG bit you. " + lives + (lives === 1 ? " life" : " lives") + " left.";
+        if (lives <= 0) { endGame(false); draw(); return; }
+      } else {
+        score += 10; scoreEl.textContent = String(score);
+        if (score >= 100) { endGame(true); draw(); return; }
+      }
+      drops.splice(i, 1);
+    } else if (d.y > H + 30) {
+      drops.splice(i, 1);
+    }
+  }
+  draw();
+  raf = requestAnimationFrame(update);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#17101f";
+  ctx.fillRect(0, 0, W, H);
+
+  // faint grid
+  ctx.strokeStyle = "rgba(53,224,255,0.08)";
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < W; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+  for (let gy = 0; gy < H; gy += 40) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+  // falling drops
+  for (const d of drops) {
+    if (d.bug) {
+      ctx.fillStyle = "#ff3355";
+      ctx.fillRect(d.x, d.y, 50, 26);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 15px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("BUG!", d.x + 25, d.y + 19);
+    } else {
+      ctx.fillStyle = "#35e0ff";
+      ctx.fillRect(d.x, d.y, 50, 26);
+      ctx.fillStyle = "#0d0a12";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(d.word, d.x + 25, d.y + 18);
+    }
+  }
+
+  // player: the agent's basket
+  ctx.fillStyle = "#ff2d78";
+  ctx.beginPath();
+  ctx.roundRect(player.x, player.y, player.w, player.h, 8);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("AGENT", player.x + player.w / 2, player.y + 15);
+
+  if (!running && !over) {
+    ctx.fillStyle = "rgba(13,10,18,0.72)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#ffd23e";
+    ctx.font = "bold 26px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("ONE PROMPT.", W / 2, H / 2 - 16);
+    ctx.fillStyle = "#f5f0f7";
+    ctx.font = "20px system-ui, sans-serif";
+    ctx.fillText("ONE GAME.", W / 2, H / 2 + 18);
+    ctx.font = "15px system-ui, sans-serif";
+    ctx.fillStyle = "#9a8fa8";
+    ctx.fillText("Score 100 to win in 45 seconds.", W / 2, H / 2 + 52);
+  }
+  if (over) {
+    ctx.fillStyle = "rgba(13,10,18,0.55)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = score >= 100 ? "#7dff5e" : "#ff3355";
+    ctx.font = "bold 34px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(score >= 100 ? "YOU WIN!" : "GAME OVER", W / 2, H / 2);
+    ctx.fillStyle = "#f5f0f7";
+    ctx.font = "20px system-ui, sans-serif";
+    ctx.fillText("Score: " + score, W / 2, H / 2 + 36);
+  }
+}
+
+window.addEventListener("keydown", (e) => {
+  keys[e.key] = true;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") e.preventDefault();
+});
+window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+cv.addEventListener("pointermove", (e) => {
+  const r = cv.getBoundingClientRect();
+  player.x = Math.max(4, Math.min(W - player.w - 4, (e.clientX - r.left) * (W / r.width) - player.w / 2));
+  if (!running && !over) draw();
+});
+startBtn.addEventListener("click", () => {
+  if (raf) cancelAnimationFrame(raf);
+  reset();
+  raf = requestAnimationFrame(update);
+});
+draw();
+</script>
+</body>
+</html>
