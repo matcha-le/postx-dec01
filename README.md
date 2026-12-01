@@ -40,6 +40,12 @@ with ffmpeg in the agent session that wrote this repository:
    press pack, used as-is, with Wok's referral code `e2y138vy` typed
    into its field.
 
+Polish pass (v2 render): hook tightened so every element is on screen by
+~1.8 s; falling-word labels re-set to fit inside their tiles; the
+"$100 BOUNTY" pill widened so the text sits inside it; audio measured
+clean (peak −6.1 dB, no silence gaps ≥0.5 s). The video is frozen after
+this pass — later turns verify only.
+
 ## The post
 
 Wok posts the video himself from @aghsagita3. The post text carries the
